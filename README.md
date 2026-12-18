@@ -2,7 +2,7 @@
 
 **What a latent-prediction learner chooses to measure.** Code, data and paper for a short study of a joint-embedding predictive (JEPA-style) learner that is trained together with its own noisy sensor, in a world where the best score of every sensor can be computed exactly.
 
-Edwin Duan, University College London, December 2026. This is a research note, not a peer-reviewed paper: [paper/how_they_see.pdf](paper/how_they_see.pdf).
+Yuxiang Duan, University College London, December 2026. This is a research note, not a peer-reviewed paper: [paper/how_they_see.pdf](paper/how_they_see.pdf).
 
 ## Summary
 
@@ -103,7 +103,7 @@ Starts: R random, L linear optimum, N nonlinear optimum, FL and FN sensor held a
 
 ```bibtex
 @misc{duan2026howtheysee,
-  author       = {Edwin Duan},
+  author       = {Yuxiang Duan},
   title        = {How They See: What a Latent-Prediction Learner Chooses to Measure},
   year         = {2026},
   howpublished = {\url{https://github.com/edwintuan/how-they-see}},
