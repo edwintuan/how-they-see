@@ -1,0 +1,394 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[round,authoryear]{natbib}
+\usepackage{xcolor}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor={blue!45!black},citecolor={blue!45!black},urlcolor={blue!45!black}]{hyperref}
+
+\hypersetup{
+  pdftitle={How They See: What a Latent-Prediction Learner Chooses to Measure},
+  pdfauthor={Edwin Duan},
+  pdfsubject={Sensor choice under a joint-embedding predictive objective in a solvable Gaussian world},
+  pdfkeywords={joint-embedding predictive architecture, sensor design, VAMP-2, canonical correlation, Hermite polynomials, self-supervised learning}
+}
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\neff}{n_{\mathrm{eff}}}
+\newcommand{\Jlin}{J_{\mathrm{lin}}}
+\setlength{\parskip}{0.35em}
+\setlist{itemsep=0.25em,topsep=0.3em}
+
+\title{\textbf{How They See: What a Latent-Prediction Learner\\Chooses to Measure}\\[0.4em]
+\large Noisy sensors, nonlinear summaries and the order of learning in a solvable Gaussian world}
+\author{Edwin Duan\\[0.2em]\normalsize University College London}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+World models of the joint-embedding predictive (JEPA) type learn by predicting their own latent summary of the next observation, while the sensors they learn from are fixed in advance. We ask what such a learner measures when it can tune its sensor with the same objective. In a toy world, a ring of 32 sites carrying 30 independent Gaussian AR(1) modes in which slow modes are weak and fast modes strong, four noisy readouts of unit gain feed an encoder with $d$ output slots; sensor, encoder and predictor are trained together under a covariance or SIGReg anti-collapse penalty. For a whitened summary the loss equals $d$ minus the VAMP-2 score of the summary, and for Gaussian readouts the best attainable score is a sum of products of powers of the readouts' canonical correlations, so the value of any sensor can be computed exactly. We find that (i) when the summary may hold nonlinear features, the optimal sensor reads fewer modes at far lower noise than linear theory predicts (noise variance $0.01$ instead of $0.7$ for $d=4$): it measures two modes twice and spends the remaining slots on their square and product; (ii) jointly trained sensors stop at resting points of the exact score ($97.9\%$ of 96 runs within $0.08$ effective modes); (iii) which resting point is reached is settled early by the relative pace of sensor and encoder learning: $15$ of $16$ runs end narrow when the sensor learns ten times faster, $1$ of $48$ when it is held fixed at first; and (iv) the anti-collapse penalty changes what is worth measuring: the covariance penalty admits squared features and narrow sensors, whereas SIGReg suppresses them and sensors settle where linear theory places them. Trained summaries that fall short of the exact ceiling miss whole terms rather than all terms partially. All results concern one linear-Gaussian toy world.
+\end{abstract}
+
+\section{Introduction}
+
+Every sensing system makes a choice before it learns anything: which few numbers to take from a world that offers far more. In animals this choice has been shaped by what the numbers are used for. Efficient-coding theory derives retinal filters from the statistics of natural scenes and the level of noise \citep{atick1992retina,doi2014simple}, and predictive-information arguments ask which aspects of the past are worth keeping because they say something about the future \citep{bialek2001predictability,palmer2015predictive,chalk2018toward}. Learning machines are usually spared the choice: cameras, microphones and feature pipelines are fixed by their designers, and the learner adapts only what comes after them.
+
+Self-supervised learners of the joint-embedding predictive type (JEPA) are a natural place to revisit this. They learn by predicting a latent summary of the next observation instead of the observation itself, while an anti-collapse penalty keeps the summary from becoming constant \citep{assran2023self,bardes2021vicreg,balestriero2025lejepa}; world models trained this way from pixels are now practical \citep{maes2026leworldmodel}. The objective has known preferences among features. It favours slowly varying, predictable features over noisy ones \citep{sobal2022joint,littwin2024jepa,gulati2026contrast}, and when the summary has few dimensions, powers and products of slow variables can take the place of fast variables \citep{klindt2026lejepa,kozdoba2026score}. In all of these analyses the observation channel is given. We ask the upstream question: if the learner could tune a noisy, gain-limited sensor with its own objective, what would it choose to measure, and can the answer be predicted?
+
+We study this question in a setting where the relevant quantities can be computed exactly (Fig.~\ref{fig:setup}). A ring of 32 sites carries 30 independent Gaussian modes whose slow components are weak and whose fast components are strong, so that predictability and signal strength pull in different directions. Four noisy readouts of unit gain feed an encoder with $d$ output slots, and sensor, encoder and predictor are trained together. Our contributions are:
+\begin{itemize}
+\item \textbf{An exact score for a sensor} (Section~\ref{sec:theory}). With a whitened summary the JEPA loss equals $d$ minus the VAMP-2 score of the summary \citep{wu2020vamp}; for Gaussian readouts the best score over all $d$-slot summaries is the sum of the $d$ largest products of powers of the readouts' squared canonical correlations \citep{lancaster1958structure}. Both identities are classical. Combined, they turn the choice of sensor into an explicit optimization.
+\item \textbf{Nonlinear slots move the optimal sensor} (Section~\ref{sec:optimal}). With four slots the optimal sensor narrows at noise variance $0.01$ rather than $0.7$. With unlimited slots, where the score becomes a function of the one-step mutual information, narrowing returns to $0.45$.
+\item \textbf{Training lands on the theory's resting points, and the path decides which} (Section~\ref{sec:training}). Jointly trained sensors stop at local maxima of the exact score; whether a run ends narrow is decided within the first few thousand steps by how fast the sensor learns relative to the encoder; and the anti-collapse penalty decides whether the narrow, nonlinear solutions are reached at all.
+\item \textbf{Shortfalls are missing terms} (Section~\ref{sec:missing}). Where trained summaries fall short of the exact ceiling, they reproduce some terms almost exactly and miss others entirely, although a summary that contains the missing term has lower training loss.
+\end{itemize}
+The study is deliberately small: one linear-Gaussian world, one network family, and an exact theory against which every trained sensor can be checked. Section~\ref{sec:limits} lists what it does not show.
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig1_setup.png}
+\caption{\textbf{Setup.} A field $u_t$ on a ring of 32 sites is the sum of 30 Fourier modes $a_t$, each an independent Gaussian AR(1) process. One sensor $S$ (four unit-norm rows, shown as weight profiles around the ring) reads the field at both times, with independent noise of variance $\sigma^2$. One encoder $f$ maps each readout vector to a $d$-slot summary, and a predictor $g$ predicts the next summary. The loss adds an anti-collapse penalty $R$ (covariance or SIGReg). Gradients of the loss train $g$, $f$ and the sensor together.}
+\label{fig:setup}
+\end{figure}
+
+\section{Setup}
+\label{sec:setup}
+
+\paragraph{World.} The state at time $t$ is a field $u_t\in\mathbb{R}^{32}$ on a ring of $N=32$ sites, written as $u_t=\Phi a_t$ with orthonormal Fourier modes $\phi_{k,c}(x)=\sqrt{2/N}\cos(2\pi kx/N)$ and $\phi_{k,s}(x)=\sqrt{2/N}\sin(2\pi kx/N)$ for wavenumbers $k=1,\dots,15$, thirty modes in all. Each mode amplitude follows an independent stationary AR(1) process,
+\begin{equation}
+a_{t+1,j}=\rho_j\,a_{t,j}+\sqrt{(1-\rho_j^2)\,s_j}\;\xi_{t,j},\qquad \xi_{t,j}\sim\mathcal{N}(0,1),
+\end{equation}
+where the cosine and sine modes of wavenumber $k$ share the one-step correlation $\rho_k=\exp[-(0.012k^2+0.03)]$ and the variance $s_k\propto(1+k)^{3/2}$, normalized to mean one. Slow modes are weak and fast modes strong: $\rho_1=0.959$ and $s_1=0.096$, while $\rho_{15}=0.065$ and $s_{15}=2.18$. The process is Gaussian and time-reversible.
+
+\paragraph{Sensor.} A sensor is a matrix $S\in\mathbb{R}^{K\times32}$ with $K=4$ rows of unit norm, the gain budget of each readout. The readouts are
+\begin{equation}
+y_t=S\,u_t+n_t=W a_t+n_t,\qquad W=S\Phi,\qquad n_t\sim\mathcal{N}(0,\sigma^2 I_K),
+\end{equation}
+with noise independent across time. They are jointly Gaussian with covariance $\Sigma=W\Lambda_sW^\top+\sigma^2I$ and lag-one covariance $C=W\Lambda_\rho\Lambda_sW^\top$, where $\Lambda_s$ and $\Lambda_\rho$ are diagonal. Their canonical correlations $r_1\ge\dots\ge r_K\ge0$ are the eigenvalues of $\Sigma^{-1/2}C\,\Sigma^{-1/2}$ \citep{hotelling1936relations}, and the canonical variates $v_t=U^\top\Sigma^{-1/2}y_t$ satisfy $\E[v_tv_t^\top]=I$ and $\E[v_{t+1}v_t^\top]=\mathrm{diag}(r)$. A single readout aimed at one mode of wavenumber $k$ has $r=\rho_k\,s_k/(s_k+\sigma^2)$: memory favours slow modes, signal-to-noise ratio favours strong ones, and the noise level sets the trade-off.
+
+\paragraph{Learner.} An encoder $f$ maps each readout vector to a summary $z_t=f(y_t)\in\mathbb{R}^d$, with the same $f$ at both times, and an affine predictor $g$ predicts the next summary. The loss is
+\begin{equation}
+\mathcal{L}=\E\,\big\|g(z_t)-z_{t+1}\big\|^2+\lambda\,R(z),
+\label{eq:loss}
+\end{equation}
+where $R$ is either the covariance penalty $\|\mathrm{Cov}(z)-I\|_F^2$, computed over the summaries of both times in a batch, or SIGReg, a sliced Epps--Pulley statistic that compares random one-dimensional projections of $z$ with a standard normal distribution \citep{balestriero2025lejepa}. The sensor $S$ is a trainable parameter whose rows are renormalized at every forward pass. No target network is used.
+
+\paragraph{Descriptors.} The \emph{breadth} of a sensor is the participation ratio $\neff=(\sum_ip_i)^2/\sum_ip_i^2$ of the squared singular values $p_i$ of $W$; it is 4 when the readouts see four orthogonal mode combinations with equal gain and 1 when all four see the same one. A trained summary is called \emph{second-order} when at least $10\%$ of its whitened variance is explained by orthonormal degree-two Hermite functions of the sensor's canonical variates.
+
+\section{The exact score of a sensor}
+\label{sec:theory}
+
+\begin{proposition}[Loss and score]
+\label{prop:loss}
+Let the summary be centred and whitened, $\E[z_tz_t^\top]=I_d$, and let $g$ be the best affine predictor. Then
+\begin{equation}
+\min_g\,\E\,\|g(z_t)-z_{t+1}\|^2=d-J(z),\qquad J(z)=\big\|\E[z_{t+1}z_t^\top]\big\|_F^2=\sum_{i=1}^d\varsigma_i^2,
+\end{equation}
+where $\varsigma_i$ are the canonical correlations between $z_t$ and $z_{t+1}$. $J$ is the VAMP-2 score of the features $z$ \citep{wu2020vamp}.
+\end{proposition}
+\begin{proof}
+For whitened $z$ the least-squares predictor is $g(z)=Mz$ with $M=\E[z_{t+1}z_t^\top]$, and the residual is $\mathrm{tr}(I-MM^\top)=d-\|M\|_F^2$.
+\end{proof}
+The covariance penalty enforces whitening as $\lambda\to\infty$, and SIGReg drives the summary towards a standard normal distribution and hence towards whitening as well. With finite $\lambda$ the attainable loss lies slightly below $d-J$; we therefore compare trained summaries through their score $J$, estimated on fresh samples.
+
+\begin{proposition}[Best score of a sensor]
+\label{prop:score}
+For a multi-index $n\in\mathbb{N}^K$ let $h_n(v)=\prod_i\mathrm{He}_{n_i}(v_i)/\sqrt{n_i!}$, where $\mathrm{He}_m$ are the probabilists' Hermite polynomials, and write $r^n=\prod_ir_i^{n_i}$. Then $\E[h_n(v_{t+1})\mid v_t]=r^n\,h_n(v_t)$. Consequently the largest score attainable by $d$ centred, whitened functions of $y_t$ is
+\begin{equation}
+J_d(S)=\text{sum of the $d$ largest values of } r^{2n},\quad n\neq0,
+\label{eq:Jd}
+\end{equation}
+attained by the corresponding $h_n$. Linear summaries with $d\ge K$ attain $\Jlin(S)=\sum_ir_i^2$, and with unlimited slots
+\begin{equation}
+J_\infty(S)=\sum_{n\neq0}r^{2n}=\prod_{i=1}^K\frac{1}{1-r_i^2}-1=e^{2I(y_t;\,y_{t+1})}-1,
+\end{equation}
+where $I(y_t;y_{t+1})=-\tfrac12\sum_i\log(1-r_i^2)$ is the one-step mutual information of the readouts.
+\end{proposition}
+\begin{proof}[Proof sketch]
+The canonical variates of the Gaussian pair $(y_t,y_{t+1})$ form $K$ independent pairs with correlations $r_i$. For each pair, Mehler's formula gives $\E[\mathrm{He}_m(v_{t+1,i})\mid v_{t,i}]=r_i^m\,\mathrm{He}_m(v_{t,i})$, and the products $h_n$ form an orthonormal basis of square-integrable functions of the readouts \citep{lancaster1958structure}. The one-step conditional-expectation operator is therefore self-adjoint and positive, with eigenfunctions $h_n$ and eigenvalues $r^n\ge0$. The variational principle for the VAMP-2 score \citep[Theorem~3]{wu2020vamp} bounds the score of $d$ features by the sum of the $d$ largest squared singular values of this operator, the constant function excluded. For a self-adjoint positive operator the bound is attained by eigenfunctions, so it also holds, and is attained, when one encoder is shared across the two times as in Eq.~\eqref{eq:loss}. The last identity is the Gaussian mutual information.
+\end{proof}
+
+Proposition~\ref{prop:score} reduces the choice of sensor to an optimization over $S$ alone. The optimal sensor for a learner with $d$ nonlinear slots maximizes $J_d(S)$; for a linear learner it maximizes $\Jlin(S)$; and for a learner with unlimited slots it maximizes $J_\infty(S)$, which by the last identity is the sensor that keeps the most one-step predictive information \citep{bialek2001predictability}. We write $J^\ast_{\mathrm{lin}}$ and $J^\ast_d$ for the optimal values and find the optimal sensors by gradient ascent over unit-row sensors from many starting points (Appendix~\ref{app:methods}). A Monte Carlo check with $2\times10^6$ samples reproduces the eigenvalues $r^n$ for $|n|\le3$ to within $0.005$.
+
+\subsection{Optimal sensors}
+\label{sec:optimal}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig2_optimal_sensors.png}
+\caption{\textbf{Optimal sensors.} \textbf{a}, Breadth of the optimal sensor against readout noise for a linear summary and for nonlinear summaries with $d=4$, $8$ and unlimited slots (36 noise levels). \textbf{b}, Best four-slot nonlinear score relative to the best linear score (circles). Squares keep the sensor at the linear optimum and only allow nonlinear slots. \textbf{c, d}, Gain that the optimal sensor places on each wavenumber (cosine and sine modes summed; total gain 4), for the linear summary (\textbf{c}) and the four-slot nonlinear summary (\textbf{d}).}
+\label{fig:theory}
+\end{figure}
+
+\paragraph{Linear summaries.} The optimal linear sensor spreads its gain over the four modes of two neighbouring wavenumbers, moving from $k\in\{1,2\}$ at $\sigma^2=0.003$ to $k\in\{5,6\}$ at $\sigma^2=0.6$ (Fig.~\ref{fig:theory}c). Its breadth falls in steps, from about four modes below $\sigma^2=0.7$ to three ($0.7$--$0.8$), two ($0.9$--$1.3$) and one ($\sigma^2\ge1.5$): once a mode is too noisy to be worth a readout, the readout measures a stronger mode a second time and averages its noise. Noise-driven concentration of gain of this kind is the known behaviour of optimal linear measurement \citep{linsker1988self,atick1992retina,carson2012communications,doi2014simple} and of the Gaussian information bottleneck \citep{chechik2005information,creutzig2009past}. We include it as the baseline.
+
+\paragraph{Nonlinear summaries.} With four nonlinear slots the optimal sensor narrows at much lower noise: its breadth drops below $3.5$ at $\sigma^2=0.01$ and stays near two modes, mostly the cosine and sine of a single wavenumber, up to $\sigma^2=0.6$ (Fig.~\ref{fig:theory}a,d). The mechanism is clearest at $\sigma^2=0.03$. The optimal linear sensor reads the four modes of $k=2,3$ with canonical correlations $(0.803,0.803,0.774,0.774)$ and score $J^\ast_{\mathrm{lin}}=2.489$; on this sensor no product beats a linear term ($r_1^4=0.416<r_4^2=0.599$). The optimal four-slot sensor instead aims all four readouts at the two modes of $k=2$, which raises their correlations to $(0.862,0.839)$. Its four slots then hold $v_1$, $v_2$, $h_2(v_1)$ and $v_1v_2$, worth $0.744+0.704+0.553+0.524=2.525$. The square and the product of two well-measured slow modes outbid the linear features of two further modes. The ratio $J^\ast_4/J^\ast_{\mathrm{lin}}$ peaks at $1.20$ at $\sigma^2=1.5$ (Fig.~\ref{fig:theory}b). Up to $\sigma^2=0.6$ the whole gain comes from moving the sensor: keeping the linear optimum and only allowing nonlinear slots gains nothing.
+
+\paragraph{More slots move the transition.} With eight slots the optimal sensor reads $3.4$ modes already at $\sigma^2=0.001$, and about $2.85$ for $\sigma^2$ between $0.007$ and $0.2$. With unlimited slots, where powers and products take no room, the transition returns to $\sigma^2=0.45$, close to the linear value. The early narrowing is thus a consequence of scoring features by rank with few slots, the setting in which products of slow variables are known to crowd out fast variables \citep{kozdoba2026score,klindt2026lejepa}; here the crowding reaches back into the sensor. The same earlier narrowing appears, in the exact scores, for three other settings of the world's variance and memory profiles and for sensors with 2, 3 or 6 readouts (not trained).
+
+\paragraph{Several resting points.} The linear score has a single local maximum for $\sigma^2\le0.03$; the four-slot score has several (Fig.~\ref{fig:resting}, red lines). At $\sigma^2=0.1$, gradient ascent from 96 random sensors ends at a resting point of breadth $2.72$ in $88\%$ of cases, at the wide resting point ($3.96$) in $7\%$ and at the global optimum ($1.94$) in $5\%$. Which of them a learner reaches is therefore a question about learning, not only about the objective.
+
+\section{Training experiments}
+\label{sec:training}
+
+\paragraph{Protocol.} Encoders are two-layer perceptrons with 64 GELU units per layer (128 in one control) and $d=4$ or $8$ outputs, followed by an affine predictor; a linear encoder serves as a further control. Sensor, encoder and predictor are trained jointly with Adam, a cosine learning-rate schedule and fresh batches of 2048 consecutive pairs, for 80{,}000 steps (100{,}000 to 320{,}000 in some groups), at eight noise levels $\sigma^2\in\{0.003,0.01,0.03,0.1,0.3,0.6,1,3\}$. Sensors start at random, at the linear optimum or at the nonlinear optimum; in control runs they are held fixed at one of the optima. The covariance penalty uses $\lambda=10$ and SIGReg uses $\lambda=0.05$ or $0.5$. In all, 720 models were trained (Appendix~\ref{app:methods}). A trained sensor \emph{rests} under an exact score if 3{,}000 further steps of gradient ascent on that score (Adam, learning rate $10^{-3}$, cosine schedule), started from it, raise the score by less than $0.5\%$ and change its breadth by at most $0.05$.
+
+\subsection{Trained sensors stop at resting points}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig3_resting_points.png}
+\caption{\textbf{Trained sensors and the exact resting points.} Breadth of each trained sensor (80{,}000 steps; random, linear-optimal or nonlinear-optimal start; sensor free to move) against readout noise. Grey bands: resting points of the exact linear score; red lines: resting points of the exact nonlinear score with the same number of slots. Filled points: second-order summaries. \textbf{a}, Covariance penalty, $d=4$ (96 runs). \textbf{b}, Covariance penalty, $d=8$ (64 runs). \textbf{c}, SIGReg ($\lambda=0.05$), $d=4$ (64 runs). Points are jittered horizontally.}
+\label{fig:resting}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\caption{\textbf{Rest test.} Number of trained sensors that rest under the exact linear score, the exact nonlinear score with the same number of slots, both, or neither (80{,}000 steps for the networks, 30{,}000 for the linear encoder; sensors free to move).}
+\label{tab:rest}
+\begin{tabular}{lrrrrr}
+\toprule
+Learner & both & linear only & nonlinear only & neither & runs\\
+\midrule
+Linear encoder, covariance penalty & 23 & 5 & 0 & 4 & 32\\
+Network, covariance penalty, $d=4$ & 60 & 12 & 18 & 6 & 96\\
+Network, covariance penalty, $d=8$ & 16 & 0 & 30 & 18 & 64\\
+Network, SIGReg ($\lambda=0.05$), $d=4$ & 46 & 10 & 0 & 8 & 64\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Trained sensors do not scatter: they sit on the resting points of the exact scores. With the covariance penalty and four slots, $97.9\%$ of the 96 runs end within $0.08$ modes of a resting point of the linear or the nonlinear score (Fig.~\ref{fig:resting}a). Runs with second-order summaries sit at narrow nonlinear resting points and the others at wide linear ones. Eight slots make the difference plain (Fig.~\ref{fig:resting}b): linear theory places the sensor at $3.90$--$3.96$ modes for $\sigma^2\le0.6$, but $82.8\%$ of the 64 runs end within $0.08$ of a resting point of the eight-slot nonlinear score and only $26.6\%$ near a linear one. Climbing the eight-slot score in small steps from the linear optimum leads to $3.40$--$3.47$ modes for $\sigma^2\le0.1$, and networks trained from random sensors end at $3.29$--$3.46$ (Table~\ref{tab:eight}). The stricter rest test gives the same picture (Table~\ref{tab:rest}): sensors that rest only under the nonlinear score occur with the covariance penalty (18 of 96 with four slots, 30 of 64 with eight) and never with the linear encoder or with SIGReg.
+
+\subsection{Timing decides the resting point}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig4_timing.png}
+\caption{\textbf{Who learns first.} Same world, loss and network (covariance penalty, $d=4$, 100{,}000 steps, random sensor start); only the sensor's learning rate relative to the encoder, or the step at which the sensor is released, changes. \textbf{a}, Runs ending with a second-order summary, per condition and noise level. \textbf{b}, Breadth of every sensor during training at $\sigma^2=0.1$.}
+\label{fig:timing}
+\end{figure}
+
+When the objective has several resting points, the training path chooses among them. We changed only when and how fast the sensor learns (Fig.~\ref{fig:timing}). With a sensor learning rate ten times that of the encoder, 15 of 16 runs end with a narrow sensor and a second-order summary. When the sensor is held fixed for the first 10{,}000 or 30{,}000 steps and then released, 1 of 48 runs does. At equal rates the outcome is mixed (4 of 16), and a sensor ten times slower ends second-order in 5 of 16 runs, all at $\sigma^2\le0.03$. The split happens early: the fast sensors in Fig.~\ref{fig:timing}b reach $2.7$ or $1.9$ modes within the first two thousand steps, whereas sensors released after the encoder has trained move to the wide resting point at $3.96$ and stay there.
+
+The same early commitment appears without any network. Climbing the exact scores directly, first the linear score for a number of steps and then the four-slot score, 100 linear steps suffice to send nearly all of 96 random starts to the wide resting point, whereas starting directly on the nonlinear score sends none of them there at $\sigma^2=0.03$ (Table~\ref{tab:race}). A plausible reading, which we have not tested separately, is that the encoder learns its most predictable linear features first \citep{simon2023stepwise}: a sensor that moves while the summary holds only one or two terms is pulled towards reinforcing them, and one that moves after all four linear terms have been learned is pulled towards serving all four. The dependence of the outcome on an early phase of training resembles the critical learning periods reported for deep networks \citep{achille2017critical,kleinman2022critical}.
+
+\subsection{The anti-collapse penalty decides what is measured}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig5_slots.png}
+\caption{\textbf{What the four slots hold.} Two learners whose sensors read two modes at $\sigma^2=0.1$. The whitened summary is rotated (orthogonal Procrustes) onto the targets $v_1$, $v_2$, $h_2(v_1)=(v_1^2-1)/\sqrt2$ and $v_1v_2$, where $v_1,v_2$ are the readouts' leading canonical variates; each map shows the mean of one rotated slot over the $(v_1,v_2)$ plane, and titles give its correlation with the target. \textbf{a}, Covariance penalty (the narrowest run with a ten-times-faster sensor). \textbf{b}, SIGReg (sensor fixed at the narrow optimum). Bins with fewer than 20 of $4\times10^5$ samples are blank.}
+\label{fig:slots}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\caption{\textbf{Score with the sensor fixed at the narrow four-slot optimum}, relative to $J^\ast_{\mathrm{lin}}$ (80{,}000 steps; 3 runs for the covariance penalty, 2 for each SIGReg weight). The last column is the score of a linear summary on the same sensor. At $\sigma^2=0.003$ and $3$ the four-slot optimum coincides with the linear optimum.}
+\label{tab:rule}
+\begin{tabular}{lcccc}
+\toprule
+$\sigma^2$ & covariance & SIGReg, $\lambda=0.05$ & SIGReg, $\lambda=0.5$ & linear score of the sensor\\
+\midrule
+0.003 & 0.998 & 1.000 & 1.000 & 1.000\\
+0.01  & 0.995 & 0.894 & 0.847 & 0.772\\
+0.03  & 1.000 & 0.650 & 0.576 & 0.582\\
+0.1   & 1.022 & 0.662 & 0.662 & 0.663\\
+0.3   & 0.953 & 0.807 & 0.809 & 0.810\\
+0.6   & 1.014 & 0.931 & 0.936 & 0.942\\
+1     & 1.019 & 0.902 & 0.906 & 0.904\\
+3     & 0.985 & 0.968 & 0.987 & 1.000\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two penalties lead to different sensors. Under SIGReg, all 40 runs started from random sensors at $\sigma^2\le0.3$ ended wide ($\neff\ge3.88$) with linear summaries (second-order share at most $0.0003$), whereas under the covariance penalty 3 of 6 such runs at $\sigma^2=0.3$ narrowed. Holding the sensor at the narrow four-slot optimum isolates the summary (Table~\ref{tab:rule}): for $\sigma^2$ from $0.1$ to $1$, SIGReg learners score what a linear summary of that sensor scores, while the covariance penalty adds the square and product terms. Figure~\ref{fig:slots} shows the summaries themselves: rotated onto $(v_1,v_2,h_2(v_1),v_1v_2)$, the covariance-penalty summary matches all four targets ($0.99$, $1.00$, $0.97$, $0.98$) and the SIGReg summary only the two linear ones ($1.00$, $1.00$, $0.00$, $0.00$). Across all 138 SIGReg runs with four slots at $\sigma^2\ge0.1$, the achieved score never exceeded the linear score of the run's own sensor by more than $0.54\%$; in the rest test, 56 of 64 movable SIGReg sensors rested under the linear score and none under the nonlinear score alone (Table~\ref{tab:rest}).
+
+A penalty that asks the summary to be Gaussian thus works against the very features that make narrow sensors worthwhile, while a penalty on second moments alone tolerates them. The separation is not complete. With the sensor held narrow at $\sigma^2=0.01$ and $0.03$, where the alternative linear features are close to pure noise, SIGReg summaries kept second-order components (share $0.10$--$0.35$), also at ten times the weight. With eight slots, four of which cannot hold linear features at all, SIGReg summaries used nonlinear features at $\sigma^2\le0.03$ (scores up to $1.71\,J^\ast_{\mathrm{lin}}$) but not at $\sigma^2\ge0.1$ (Table~\ref{tab:eight}).
+
+\subsection{How much is gained, and what is missed}
+\label{sec:missing}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig6_terms.png}
+\caption{\textbf{Learned terms are nearly exact; missing terms are absent.} Sensor fixed at the narrow four-slot optimum, covariance penalty, 320{,}000 steps, three runs per noise level. The learned terms are the squared canonical correlations between $z_t$ and $z_{t+1}$ (fresh samples), sorted, each divided by the exact term of the same rank. For these sensors the exact terms are, in order, $v_1$, $v_2$, $h_2(v_1)$ and $v_1v_2$.}
+\label{fig:terms}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\caption{\textbf{Missing terms and training loss} (sensor fixed at the narrow four-slot optimum, covariance penalty, 320{,}000 steps, three runs). Losses are expected values of the training loss at batch size 2048 and $\lambda=10$. The constructed summaries use truncated squares and products of $v_1,v_2$; in the three-term summary the fourth slot holds noise.}
+\label{tab:terms}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+& exact terms & terms & share of & \multicolumn{3}{c}{training loss}\\
+\cmidrule(lr){5-7}
+$\sigma^2$ & $v_1,\ v_2,\ h_2(v_1),\ v_1v_2$ & learned & exact score & 4 terms, built & 3 terms, built & trained\\
+\midrule
+0.03 & 0.744, 0.704, 0.553, 0.524 & 4, 4, 4 & 0.986 & 1.649 & 2.082 & 1.615, 1.616, 1.615\\
+0.1  & 0.567, 0.509, 0.321, 0.288 & 4, 3, 3 & 0.876 & 2.435 & 2.657 & 2.422, 2.641, 2.641\\
+0.3  & 0.359, 0.295, 0.129, 0.106 & 3, 3, 3 & 0.867 & 3.172 & 3.237 & 3.225, 3.224, 3.225\\
+0.6  & 0.245, 0.154, 0.060, 0.038 & 3, 3, 2 & 0.866 & 3.527 & 3.537 & 3.520, 3.522, 3.551\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Narrow sensors with second-order summaries do beat the best linear learner, but by less than the exact ceiling allows. With the covariance penalty and a movable sensor, the best runs exceed $J^\ast_{\mathrm{lin}}$ by $2.2\%$, $6.6\%$, $7.5\%$ and $8.6\%$ at $\sigma^2=0.1$, $0.3$, $0.6$ and $1$, against ceilings of $3.9\%$, $10.0\%$, $17.3\%$ and $17.6\%$. Runs started from random sensors reach at most $4.0\%$, and their median stays within $2\%$ of the linear optimum (Table~\ref{tab:best}).
+
+The shortfall has a simple form. With the sensor fixed at the narrow optimum (Fig.~\ref{fig:terms}, Table~\ref{tab:terms}), the terms that the summary learns reach $85$--$100\%$ of their exact values ($93$--$100\%$ for $\sigma^2\le0.3$), and the terms it misses are absent altogether. The product $v_1v_2$, the weakest of the four, is missing in 2 of 3 runs at $\sigma^2=0.1$ and in all 3 at $\sigma^2=0.3$; rotating the summaries onto the four targets confirms that the product is the missing one. Training four times longer did not recover it, nor did a network twice as wide (160{,}000 steps, 2 runs per level: 4 and 3 terms at $\sigma^2=0.1$, 3 and 3 at $0.3$ and at $0.6$). The missing term is not what the loss prefers: on the same sensor, a hand-built summary containing all four terms has a lower expected training loss than the trained networks at $\sigma^2=0.1$ ($2.435$ against $2.641$) and at $\sigma^2=0.3$ ($3.172$ against $3.224$--$3.225$). At $\sigma^2=0.6$ the fourth term is worth only $0.038$, and the trained three-term summaries already reach a lower loss than the constructed four-term one. Self-supervised objectives are known to learn their features one eigen-direction at a time \citep{simon2023stepwise}; whether the persistently missing product term is an instance of the same effect we did not test.
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Optimal measurement under noise.} Choosing linear measurements under noise and a power or gain budget is a mature problem. Infomax \citep{linsker1988self} and efficient coding in the retina \citep{atick1992retina,doi2014simple} derive filters from signal statistics and noise; projection design for compressive sensing allocates power across signal eigenmodes by a water-filling rule \citep{carson2012communications}; and sensor design for Gauss--Markov processes can be cast as a rate--distortion problem solved by semidefinite programming \citep{tanaka2017semidefinite}. Sensor placement chooses among discrete candidate locations, for example by mutual information in Gaussian-process models \citep{guestrin2005near}. The linear staircase of Section~\ref{sec:optimal} belongs to this family. None of these criteria is the self-predictive score of a learned, slot-limited summary.
+
+\paragraph{Prediction-oriented compression.} Predictive information \citep{bialek2001predictability}, the Gaussian information bottleneck \citep{chechik2005information} and its past--future form for dynamical systems \citep{creutzig2009past} identify the parts of the past that are informative about the future; related models treat efficient, predictive and sparse coding in one framework \citep{chalk2018toward} and prediction under resource constraints \citep{sachdeva2021optimal}, and retinal populations carry near-optimal predictive information \citep{palmer2015predictive}. In these models the encoder itself is the representation and its noise or capacity is the constraint; there is no fixed-gain noisy sensor followed by a learned summary with a fixed number of slots, and no training dynamics.
+
+\paragraph{Spectral theory of predictable features.} Canonical correlation analysis \citep{hotelling1936relations} and the Hermite expansion of bivariate distributions \citep{lancaster1958structure} together give the eigenfunctions of the Gaussian conditional-expectation operator: Hermite products of the canonical variates, with products of powers of the canonical correlations as eigenvalues. Slow feature analysis builds on the same structure: its optimal responses include harmonics of slow sources \citep{wiskott2003slow}, and for independent sources the optimal nonlinear outputs are products of their harmonics \citep{sprekeler2014extension}. The VAMP framework scores features by their time-lagged canonical correlations and gives the optimal score of $k$ features \citep{wu2020vamp}; VAMPnets learn such features with neural networks \citep{mardt2018vampnets}, and the VAMP-2 score has been used to select among fixed candidate feature sets \citep{scherer2019variational}. \citet{kozdoba2026score} point out that rank-based scores of this kind let products of slow components displace fast components and propose scoring the algebra generated by the features instead. In all of these the observations are fixed and noise-free; our contribution is to optimize the score through a noisy, gain-limited sensor and to compare trained learners with the result.
+
+\paragraph{JEPA objectives and anti-collapse penalties.} Joint-embedding predictive learning \citep{assran2023self} needs a penalty against collapse, such as variance--covariance terms \citep{bardes2021vicreg}, redundancy reduction \citep{zbontar2021barlow} or the distribution-matching SIGReg \citep{balestriero2025lejepa}, which also underlies an end-to-end world model trained from pixels \citep{maes2026leworldmodel}. Analyses of the objective find a preference for slow features \citep{sobal2022joint}, an implicit bias towards features with large regression coefficients and away from noisy ones in deep linear networks \citep{littwin2024jepa}, and a role of the contrastive term in separating slow noise from dynamics \citep{gulati2026contrast}. \citet{klindt2026lejepa} study when LeJEPA learns a world model in Gaussian latent dynamics and discuss how second-order Hermite features of slow latents can replace first-order features of fast ones. These works fix the observation channel; here the channel is learned.
+
+\paragraph{Learned sensors and the order of learning.} Sensors have been learned end-to-end for reconstruction or supervised prediction, for instance colour-filter multiplexing patterns \citep{chakrabarti2016learning} and adaptive measurement kernels for physical systems \citep{koster2026adaptive}, and predicting future input reproduces retinal response properties \citep{taylor2026temporal}. In each case the training signal is an external target (an image, a label, the future input), not the learner's own latent summary. Self-supervised learning proceeds in steps, one eigen-direction at a time \citep{simon2023stepwise}, and early training can permanently shape what deep networks learn \citep{achille2017critical,kleinman2022critical}; Section~\ref{sec:training} shows a similar early commitment for a learned sensor.
+
+\section{Limitations}
+\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{One world.} All training uses a single linear, Gaussian, reversible world with four readouts. Other worlds and readout counts were examined only through the exact scores.
+\item \textbf{Numerical optima.} The score formula is exact, but optimal sensors and resting points come from gradient ascent with many starts, not from proofs, and the list of resting points may be incomplete.
+\item \textbf{One learner family.} We used one network family (two layers of 64 units, one control with 128), one optimizer setting, and one to six seeds per condition. SIGReg is a minimal reimplementation following its published description, not checked against reference code, and only two weights were tried.
+\item \textbf{Untested explanation.} The timing experiments are interventions and their outcome stands; the explanation offered for them is not tested.
+\item \textbf{Penalty side effects.} At finite batch size the covariance penalty is not neutral towards heavy-tailed features: at a batch size of 2048, exact Hermite summaries incur a larger penalty than the slightly lighter-tailed approximations that the networks learn. The effect of batch size and penalty weight on the results was not studied.
+\item \textbf{An open discrepancy.} \citet{klindt2026lejepa} report second-order features of slow latents under LeJEPA, whereas our SIGReg learners kept almost none at $\sigma^2\ge0.1$. Their setting has no observation noise; we have not resolved the difference.
+\end{itemize}
+
+\section{Conclusion}
+
+A learner that predicts its own summary has preferences about what it measures, and in a Gaussian world these preferences can be computed. They depend on more than the world and the noise. The number of summary slots decides whether squares and products of a few well-measured modes outbid additional modes; the anti-collapse penalty decides whether such features are admitted at all; and the order in which sensor and encoder learn decides which of several locally optimal sensors is reached. A system that learns its own measurements therefore inherits choices from parts of the objective that are usually treated as technical details. Whether the same holds for learned sensors in richer, non-Gaussian worlds is the natural next question.
+
+\paragraph{Code and data.} The training script, configuration files and saved runs, together with the scripts that compute the exact scores, recompute the tables and draw the figures, are available at \url{https://github.com/edwintuan/how-they-see}.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\section{Experimental details}
+\label{app:methods}
+
+\paragraph{Training.} All groups share the world and sensor of Section~\ref{sec:setup}. The sensor matrix is initialized with independent $\mathcal{N}(0,0.3^2)$ entries and its rows are normalized at every forward pass; network weights use the default uniform initialization of PyTorch linear layers. Each step draws 2048 fresh pairs $(y_t,y_{t+1})$ from the stationary process (single precision). The first groups sample the mode amplitudes and project them; later groups draw the Gaussian pair $(y_t,y_{t+1})$ directly from its $2K$-dimensional covariance, which has the same joint law (covariances and gradients of the two samplers were checked to agree). Adam is used with a cosine schedule that decays the learning rate to zero over the run. A sensor learning rate other than the encoder's is implemented by scaling the sensor's Adam step; a frozen start skips the sensor's update for the given number of steps. The covariance penalty is computed on the $2\times2048$ summaries of a batch. SIGReg uses 8 (for $d=4$) or 16 (for $d=8$) random unit directions per step, 17 quadrature knots on $[-5,5]$ with the trapezoid rule and a Gaussian window $e^{-t^2/2}$.
+
+\paragraph{Evaluation.} Each trained model is evaluated on $4\times10^5$ fresh pairs. The achieved score is the sum of squared canonical correlations between $z_t$ and $z_{t+1}$, computed with the time-symmetrized covariance. The second-order share is the fraction of the whitened summary's variance explained by the orthonormal degree-two Hermite functions of the sensor's canonical variates.
+
+\paragraph{Exact optima and resting points.} Optimal sensors maximize the exact scores by gradient ascent (Adam) over unit-row sensors from many random and structured starts, at 36 noise levels from $0.001$ to $30$. Resting points are the end points of 4{,}000-step gradient ascents (learning rate $0.03$, cosine schedule) from 96 random sensors per objective and noise level, together with ascents started at the stored optima; distinct end points are listed by breadth.
+
+\begin{table}[h]
+\centering
+\small
+\caption{\textbf{Training groups} (720 models). Starts per noise level: R random, L linear optimum, N nonlinear optimum, FL/FN fixed at the linear/nonlinear optimum; the number is the count of seeds. All networks have two hidden layers; noise levels are the eight listed in Section~\ref{sec:training} unless stated.}
+\label{tab:groups}
+\begin{tabular}{llcccl r}
+\toprule
+Encoder & Penalty & $d$ & Steps & Learning rate & Starts per level & Models\\
+\midrule
+linear & covariance, 10 & 4 & 30k & $10^{-2}$ & R4 (two samplers) & 64\\
+64 units & covariance, 10 & 4 & 80k & $2\times10^{-3}$ & R6 L3 N3 FL3 FN3 & 144\\
+64 units & covariance, 10 & 8 & 80k & $2\times10^{-3}$ & R4 L2 N2 FL2 FN2 & 96\\
+64 units & covariance, 10 & 4 & 320k & $2\times10^{-3}$ & R3 N3 FL3 FN3; $\sigma^2\in[0.03,1]$ & 60\\
+128 units & covariance, 10 & 4 & 160k & $2\times10^{-3}$ & FL2 FN2; $\sigma^2\in\{0.1,0.3,0.6\}$ & 12\\
+64 units & covariance, 10 & 4 & 100k & $2\times10^{-3}$ & R2 each: sensor rate $\times10$, $\times1$, $\times0.1$ & 48\\
+64 units & covariance, 10 & 4 & 100k & $2\times10^{-3}$ & R3 each: sensor frozen 10k, 30k steps & 48\\
+64 units & SIGReg, 0.05 & 4 & 80k & $2\times10^{-3}$ & R4 L2 N2 FL2 FN2 & 96\\
+64 units & SIGReg, 0.5 & 4 & 80k & $2\times10^{-3}$ & R4 L2 N2 FL2 FN2 & 96\\
+64 units & SIGReg, 0.05 & 4 & 160k & $2\times10^{-3}$ & R2 N2 FN2; $\sigma^2\in[0.03,0.6]$ & 24\\
+64 units & SIGReg, 0.05 & 8 & 80k & $2\times10^{-3}$ & R2 N1 FN1 & 32\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Linear baseline}
+
+With a linear encoder and the covariance penalty ($d=4$, $\lambda=10$, learning rate $0.01$, batch 2048, cosine schedule), the jointly trained sensor reaches $99.8\%$ or more of $J^\ast_{\mathrm{lin}}$ within 20{,}000 steps at $\sigma^2\in\{0.003,0.03,0.3,3\}$ (three seeds each). After 5{,}000 steps it is at $88$--$98\%$, except for one run at $\sigma^2=3$ ($41\%$). At $\sigma^2=30$ it reaches only $13$--$16\%$ after 20{,}000 steps.
+
+\section{Additional tables}
+
+\begin{table}[h]
+\centering
+\small
+\caption{\textbf{Eight slots.} Breadth of the sensor for linear theory, for the resting point reached by climbing the eight-slot nonlinear score in small steps from the linear optimum, and for networks trained from random sensors (means over 4 covariance and 2 SIGReg runs), with achieved scores relative to $J^\ast_{\mathrm{lin}}$ and the exact eight-slot ceiling $J^\ast_8/J^\ast_{\mathrm{lin}}$.}
+\label{tab:eight}
+\begin{tabular}{lccccccc}
+\toprule
+& \multicolumn{4}{c}{breadth $\neff$} & \multicolumn{3}{c}{score $/J^\ast_{\mathrm{lin}}$}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-8}
+$\sigma^2$ & linear theory & nonlinear resting point & covariance & SIGReg & covariance & SIGReg & ceiling\\
+\midrule
+0.003 & 3.90 & 3.40 & 3.37 & 3.57 & 1.866 & 1.711 & 1.894\\
+0.01  & 3.91 & 3.40 & 3.29 & 3.51 & 1.766 & 1.530 & 1.820\\
+0.03  & 3.94 & 3.46 & 3.46 & 3.74 & 1.661 & 1.263 & 1.719\\
+0.1   & 3.96 & 3.47 & 3.44 & 3.89 & 1.436 & 0.989 & 1.539\\
+0.3   & 3.96 & 3.32 & 3.38 & 2.92 & 1.182 & 0.926 & 1.358\\
+0.6   & 3.91 & 2.82 & 2.70 & 1.99 & 1.090 & 0.945 & 1.305\\
+1     & 2.00 & 2.00 & 1.90 & 1.00 & 1.061 & 0.902 & 1.219\\
+3     & 1.00 & 1.00 & 1.00 & 1.00 & 1.026 & 0.976 & 1.090\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\caption{\textbf{Early commitment on the exact scores.} Share of 96 random sensors that end at the wide resting point when gradient ascent first climbs the linear score for the given number of steps and then the four-slot nonlinear score.}
+\label{tab:race}
+\begin{tabular}{lccccccc}
+\toprule
+& \multicolumn{7}{c}{steps on the linear score first}\\
+\cmidrule(lr){2-8}
+$\sigma^2$ & 0 & 10 & 30 & 100 & 300 & 1000 & 6000\\
+\midrule
+0.03 & 0.00 & 0.00 & 0.02 & 0.97 & 1.00 & 1.00 & 1.00\\
+0.1  & 0.05 & 0.06 & 0.28 & 1.00 & 1.00 & 1.00 & 1.00\\
+0.3  & 0.44 & 0.44 & 0.64 & 0.99 & 0.99 & 0.99 & 0.99\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\caption{\textbf{Best scores relative to $J^\ast_{\mathrm{lin}}$} for networks with the covariance penalty and four slots (64 units, all step counts pooled). Movable: sensor free to move from any start; fixed: sensor held at the narrow four-slot optimum; random: sensor started at random.}
+\label{tab:best}
+\begin{tabular}{lccccc}
+\toprule
+$\sigma^2$ & ceiling $J^\ast_4/J^\ast_{\mathrm{lin}}$ & best, movable & best, fixed & best, random start & median, random start\\
+\midrule
+0.003 & 1.000 & 0.999 & 0.998 & 0.999 & 0.998\\
+0.01  & 1.002 & 0.999 & 0.995 & 0.999 & 0.998\\
+0.03  & 1.014 & 1.002 & 1.002 & 0.998 & 0.998\\
+0.1   & 1.039 & 1.022 & 1.024 & 1.022 & 0.998\\
+0.3   & 1.100 & 1.066 & 0.959 & 1.030 & 0.997\\
+0.6   & 1.173 & 1.075 & 1.060 & 1.040 & 0.994\\
+1     & 1.176 & 1.086 & 1.087 & 1.021 & 0.984\\
+3     & 1.090 & 1.020 & 0.996 & 1.020 & 1.001\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

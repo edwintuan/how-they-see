@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+recomputed/
+runs_new/
+out/
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/paper.pdf
+.DS_Store

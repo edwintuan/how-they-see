@@ -1,0 +1,164 @@
+{
+ "groups": [
+  {
+   "enc": "mlp",
+   "reg": "cov",
+   "lam": 10.0,
+   "lr": 0.002,
+   "n_log": 100,
+   "d": 4,
+   "H": 128,
+   "sampler": "y",
+   "steps": 160000,
+   "name": "H_wide_d4",
+   "seed0": 41,
+   "grid": [
+    {
+     "sensor": "freeze_nl",
+     "sig2": [
+      0.1,
+      0.3,
+      0.6
+     ],
+     "seeds": [
+      0,
+      1
+     ]
+    },
+    {
+     "sensor": "freeze_lin",
+     "sig2": [
+      0.1,
+      0.3,
+      0.6
+     ],
+     "seeds": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "enc": "mlp",
+   "reg": "sigreg",
+   "lam": 0.05,
+   "lr": 0.002,
+   "n_log": 100,
+   "d": 4,
+   "H": 64,
+   "sampler": "y",
+   "steps": 160000,
+   "slices": 8,
+   "name": "H_long_sig005_d4",
+   "seed0": 42,
+   "grid": [
+    {
+     "sensor": "learn",
+     "sig2": [
+      0.03,
+      0.1,
+      0.3,
+      0.6
+     ],
+     "seeds": [
+      0,
+      1
+     ]
+    },
+    {
+     "sensor": "freeze_nl",
+     "sig2": [
+      0.03,
+      0.1,
+      0.3,
+      0.6
+     ],
+     "seeds": [
+      0,
+      1
+     ]
+    },
+    {
+     "sensor": "init_nl",
+     "sig2": [
+      0.03,
+      0.1,
+      0.3,
+      0.6
+     ],
+     "seeds": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "enc": "mlp",
+   "reg": "sigreg",
+   "lam": 0.05,
+   "lr": 0.002,
+   "n_log": 100,
+   "d": 8,
+   "H": 64,
+   "sampler": "y",
+   "steps": 80000,
+   "slices": 16,
+   "name": "H_sig005_d8",
+   "seed0": 43,
+   "nl_key": "S_nl8",
+   "grid": [
+    {
+     "sensor": "learn",
+     "sig2": [
+      0.003,
+      0.01,
+      0.03,
+      0.1,
+      0.3,
+      0.6,
+      1.0,
+      3.0
+     ],
+     "seeds": [
+      0,
+      1
+     ]
+    },
+    {
+     "sensor": "freeze_nl",
+     "sig2": [
+      0.003,
+      0.01,
+      0.03,
+      0.1,
+      0.3,
+      0.6,
+      1.0,
+      3.0
+     ],
+     "seeds": [
+      0
+     ]
+    },
+    {
+     "sensor": "init_nl",
+     "sig2": [
+      0.003,
+      0.01,
+      0.03,
+      0.1,
+      0.3,
+      0.6,
+      1.0,
+      3.0
+     ],
+     "seeds": [
+      0
+     ]
+    }
+   ]
+  }
+ ]
+}
