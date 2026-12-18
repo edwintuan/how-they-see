@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the preprint below."
+title: "How They See: code and data"
+authors:
+  - family-names: Duan
+    given-names: Yuxiang
+    affiliation: University College London
+repository-code: "https://github.com/edwintuan/how-they-see"
+license: MIT
+date-released: 2026-12-18
+preferred-citation:
+  type: generic
+  title: "How They See: What a Latent-Prediction Learner Chooses to Measure"
+  authors:
+    - family-names: Duan
+      given-names: Yuxiang
+      affiliation: University College London
+  year: 2026
+  month: 12
+  publisher:
+    name: Zenodo
+  doi: 10.5281/zenodo.25366240
+  url: "https://doi.org/10.5281/zenodo.25366240"
